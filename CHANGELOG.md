@@ -3,6 +3,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Reduce Hermes WebUI multi-tab timeouts by keeping the main chat SSE stream while defaulting approval and clarify prompt watchers to existing HTTP polling. The approval/clarify SSE endpoints remain available and can be re-enabled client-side with `window.HERMES_ENABLE_AUX_PROMPT_SSE = true` or `localStorage.setItem('hermes-enable-aux-prompt-sse', '1')`, but the default now avoids consuming extra long-lived browser connections per active tab.
+
 ## [v0.51.118] — 2026-05-22 — Release CP (stage-pr2773 — 1-PR hotfix — v0.51.117 brick fix: chat input restored)
 
 ### Fixed
@@ -89,7 +93,6 @@
 - **PR #2722** by @victorwhale — Complete French (`fr`) locale coverage: +93 missing translation keys covering Settings, profile-ops, gateway tile, skills modal, session controls, and i18n test surfaces. Coverage 88.8% → 96.7%.
 - **PR #2717** by @ai-ag2026 — Surface update-check fetch errors in the UI instead of failing silently. The background `api/updates/check` request previously swallowed network failures, so an offline / blocked-CDN scenario showed no indication that the version banner couldn't render. Now the failure is logged and exposed to the System panel's update-status card.
 - **PR #2719** by @ai-ag2026 — Apply release-update target correctly when the user clicks "Check for updates" after a prior dismissal: clears the `sessionStorage` check-once stamp and forces banner re-evaluation. The prior path silently no-op'd because the once-per-tab guard fired before the explicit user click could re-trigger the fetch.
-
 
 ## [v0.51.106] — 2026-05-21 — Release CD (stage-399 — 3-PR batch — restamped state.db replay dedupe + context_messages dedupe so agent doesn't see duplicates + empty _partial bloat fix)
 

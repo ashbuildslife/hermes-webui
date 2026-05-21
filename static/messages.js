@@ -2360,10 +2360,31 @@ async function respondApproval(choice) {
   } catch(e) { setStatus(t("approval_responding") + " " + e.message); }
 }
 
+function hermesAuxiliaryPromptSSEEnabled() {
+  try {
+    if (typeof window !== 'undefined') {
+      if (window.HERMES_ENABLE_AUX_PROMPT_SSE === true) return true;
+      const cfg = window.__HERMES_CONFIG__ || {};
+      if (cfg.enableAuxPromptSSE === true) return true;
+    }
+  } catch(_) {}
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const value = String(localStorage.getItem('hermes-enable-aux-prompt-sse') || '').toLowerCase();
+      if (value === '1' || value === 'true' || value === 'yes') return true;
+    }
+  } catch(_) {}
+  return false;
+}
+
 function startApprovalPolling(sid) {
   stopApprovalPolling();
   _approvalPollingSessionId = sid || null;
-  // ── SSE (preferred): long-lived connection, server pushes instantly ──
+  if(!hermesAuxiliaryPromptSSEEnabled()){
+    _startApprovalFallbackPoll(sid);
+    return;
+  }
+  // ── SSE (opt-in): long-lived connection, server pushes instantly ──
   try {
     const es = new EventSource(new URL('api/approval/stream?session_id=' + encodeURIComponent(sid), document.baseURI || location.href).href);
     let _fallbackActive = false;
@@ -2841,7 +2862,12 @@ function startClarifyPolling(sid) {
   _clarifyPollingSessionId = sid || null;
   _clarifyMissingEndpointWarned = false;
 
-  // SSE primary path: long-lived connection pushes events instantly.
+  if(!hermesAuxiliaryPromptSSEEnabled()){
+    _startClarifyFallbackPoll(sid);
+    return;
+  }
+
+  // SSE opt-in path: long-lived connection pushes events instantly.
   try {
     _clarifyEventSource = new EventSource(new URL('api/clarify/stream?session_id=' + encodeURIComponent(sid), document.baseURI || location.href).href);
   } catch(e) {

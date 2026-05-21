@@ -8,6 +8,7 @@ Covers:
 
 import os
 import queue
+import re
 import threading
 import textwrap
 
@@ -22,6 +23,28 @@ _MESSAGES = os.path.join(os.path.dirname(__file__), "..", "static", "messages.js
 def _read(path):
     with open(path) as f:
         return f.read()
+
+
+def _js_function_body(src: str, name: str) -> str:
+    marker = f"function {name}("
+    start = src.find(marker)
+    assert start != -1, f"Missing JS function {name}"
+    brace = src.find("{", start)
+    assert brace != -1, f"Missing opening brace for {name}"
+    depth = 0
+    for idx in range(brace, len(src)):
+        ch = src[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[brace + 1:idx]
+    raise AssertionError(f"Missing closing brace for {name}")
+
+
+def _compact_js(src: str) -> str:
+    return re.sub(r"\s+", "", src)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -77,9 +100,23 @@ class TestClarifySSEFrontendCode:
     def _load_js(self):
         self.js = _read(_MESSAGES)
 
-    def test_uses_event_source(self):
-        assert "new EventSource" in self.js
-        assert "api/clarify/stream" in self.js
+    def test_auxiliary_prompt_sse_gate_exists_and_defaults_off(self):
+        gate = _js_function_body(self.js, "hermesAuxiliaryPromptSSEEnabled")
+        assert "window.HERMES_ENABLE_AUX_PROMPT_SSE" in gate
+        assert "localStorage" in gate
+        assert "return false" in gate, "auxiliary prompt SSE must default to polling"
+
+    def test_defaults_to_fallback_polling_before_eventsource(self):
+        body = _js_function_body(self.js, "startClarifyPolling")
+        compact = _compact_js(body)
+        expected_guard = "if(!hermesAuxiliaryPromptSSEEnabled()){_startClarifyFallbackPoll(sid);return;}"
+        assert expected_guard in compact
+        assert compact.find("_startClarifyFallbackPoll(sid);return;") < compact.find("newEventSource(")
+
+    def test_uses_event_source_when_auxiliary_sse_is_enabled(self):
+        body = _js_function_body(self.js, "startClarifyPolling")
+        assert "new EventSource" in body
+        assert "api/clarify/stream" in body
         assert "EventSource('/api/clarify/stream" not in self.js
 
     def test_frontend_listens_initial_event(self):

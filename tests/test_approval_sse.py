@@ -27,6 +27,29 @@ ROUTES_SRC = (REPO_ROOT / "api" / "routes.py").read_text(encoding="utf-8")
 MESSAGES_JS = (REPO_ROOT / "static" / "messages.js").read_text(encoding="utf-8")
 
 
+def _js_function_body(src: str, name: str) -> str:
+    """Return a JavaScript function body using simple brace matching."""
+    marker = f"function {name}("
+    start = src.find(marker)
+    assert start != -1, f"Missing JS function {name}"
+    brace = src.find("{", start)
+    assert brace != -1, f"Missing opening brace for {name}"
+    depth = 0
+    for idx in range(brace, len(src)):
+        ch = src[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[brace + 1:idx]
+    raise AssertionError(f"Missing closing brace for {name}")
+
+
+def _compact_js(src: str) -> str:
+    return re.sub(r"\s+", "", src)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 1. Static-analysis tests (no server needed)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -144,15 +167,28 @@ class TestSSEStaticAnalysis:
 class TestFrontendSSEImplementation:
     """Verify the frontend JavaScript SSE implementation."""
 
-    def test_eventsource_used(self):
-        """Frontend must use EventSource for SSE connection."""
-        assert "new EventSource(" in MESSAGES_JS, \
-            "startApprovalPolling must create an EventSource for SSE"
+    def test_auxiliary_prompt_sse_gate_exists_and_defaults_off(self):
+        """Auxiliary approval/clarify SSE must be opt-in to avoid multi-tab socket exhaustion."""
+        gate = _js_function_body(MESSAGES_JS, "hermesAuxiliaryPromptSSEEnabled")
+        assert "window.HERMES_ENABLE_AUX_PROMPT_SSE" in gate
+        assert "localStorage" in gate
+        assert "return false" in gate, "auxiliary prompt SSE must default to polling"
+
+    def test_approval_defaults_to_fallback_polling_before_eventsource(self):
+        """startApprovalPolling should not open approval SSE unless the feature gate opts in."""
+        body = _js_function_body(MESSAGES_JS, "startApprovalPolling")
+        compact = _compact_js(body)
+        expected_guard = "if(!hermesAuxiliaryPromptSSEEnabled()){_startApprovalFallbackPoll(sid);return;}"
+        assert expected_guard in compact
+        assert compact.find("_startApprovalFallbackPoll(sid);return;") < compact.find("newEventSource(")
 
     def test_sse_url_matches_backend(self):
-        """Frontend SSE URL must match backend approval stream route."""
-        assert "api/approval/stream" in MESSAGES_JS, \
-            "EventSource must connect to the approval stream endpoint"
+        """Frontend opt-in SSE URL must match backend approval stream route."""
+        body = _js_function_body(MESSAGES_JS, "startApprovalPolling")
+        assert "new EventSource(" in body, \
+            "startApprovalPolling must retain opt-in EventSource support"
+        assert "api/approval/stream" in body, \
+            "EventSource must connect to the approval stream endpoint when enabled"
         assert "EventSource('/api/approval/stream" not in MESSAGES_JS, \
             "EventSource URL must stay relative for subpath mounts"
 
