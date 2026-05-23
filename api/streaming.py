@@ -5245,6 +5245,21 @@ def _run_agent_streaming(
                         })
             except Exception as _goal_exc:
                 logger.debug("Goal continuation hook failed for session %s: %s", session_id, _goal_exc)
+            try:
+                from api.auto_handoff import maybe_create_auto_handoff
+                _handoff_result = maybe_create_auto_handoff(
+                    s,
+                    settings=load_settings(),
+                )
+                if _handoff_result.get('created'):
+                    _handoff_event = _handoff_result.get('event') or (
+                        'auto_handoff_created'
+                        if _handoff_result.get('mode') == 'auto'
+                        else 'auto_handoff_ready'
+                    )
+                    put(_handoff_event, _handoff_result)
+            except Exception:
+                logger.debug("Auto-handoff hook failed for session %s", session_id, exc_info=True)
             raw_session = s.compact() | {'messages': s.messages, 'tool_calls': tool_calls}
             put('done', {'session': redact_session_data(raw_session), 'usage': usage})
             # Emit one last metering packet for the live message-header TPS label.

@@ -1596,6 +1596,26 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       }catch(_){}
     });
 
+    function _handleAutoHandoffEvent(e, eventName){
+      try{
+        const d=JSON.parse(e.data||'{}');
+        if((d.session_id||activeSid)!==activeSid) return;
+        const targetSid=d.target_session_id||d.new_session_id;
+        const handoff_path=d.handoff_path||'';
+        const msg=d.message||t('auto_handoff_ready_message')||'Continue this thread from the handoff capsule. No transcript was carried over.';
+        const toast=(eventName==='auto_handoff_created')?t('auto_handoff_created_toast'):t('auto_handoff_ready_toast');
+        showToast((toast||msg)+(handoff_path?' · '+handoff_path:''),5000);
+        if(eventName==='auto_handoff_created'&&targetSid&&typeof loadSession==='function'){
+          loadSession(targetSid,{force:true});
+        }
+      }catch(err){
+        console.warn('[auto-handoff] event failed', err);
+      }
+    }
+
+    source.addEventListener('auto_handoff_ready',e=>_handleAutoHandoffEvent(e,'auto_handoff_ready'));
+    source.addEventListener('auto_handoff_created',e=>_handleAutoHandoffEvent(e,'auto_handoff_created'));
+
     source.addEventListener('done',e=>{
       _terminalStateReached=true;
       if(_persistTimer){clearTimeout(_persistTimer);_persistTimer=null;}

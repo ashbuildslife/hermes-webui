@@ -1725,6 +1725,129 @@ document.addEventListener('click',function(e){
 
 // ── Session toolsets chip (#493) ───────────────────────────────────────────
 let _currentSessionToolsets = null; // null = global, array = custom list
+let _toolsetPresets = null;
+let _toolsetPresetsPromise = null;
+const _TOOLSET_PRESET_I18N_KEYS = {
+  'lean-build': 'session_toolset_preset_lean_build',
+  'browser-qa': 'session_toolset_preset_browser_qa',
+  'safe-planning': 'session_toolset_preset_safe_planning',
+};
+const _AUTO_HANDOFF_EVENTS = ['auto_handoff_ready', 'auto_handoff_created'];
+
+function _autoHandoffCopy(data) {
+  const handoff_path = data && data.handoff_path;
+  return 'Continue this thread from the handoff capsule. No transcript was carried over.' + (handoff_path ? ' ' + handoff_path : '');
+}
+
+function _normalizeToolsetPresetId(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  return raw || 'global';
+}
+
+function _sameToolsetList(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const aa = a.map(x => String(x || '').trim()).filter(Boolean).sort();
+  const bb = b.map(x => String(x || '').trim()).filter(Boolean).sort();
+  return aa.length === bb.length && aa.every((x, i) => x === bb[i]);
+}
+
+function _presetForToolsets(toolsets) {
+  if (!Array.isArray(toolsets) || !toolsets.length) return 'global';
+  const presets = Array.isArray(_toolsetPresets) ? _toolsetPresets : [];
+  const match = presets.find(p => p && Array.isArray(p.toolsets) && _sameToolsetList(p.toolsets, toolsets));
+  return match ? match.id : 'custom';
+}
+
+function _toolsetPresetLabel(presetId, fallback) {
+  const i18nKey = _TOOLSET_PRESET_I18N_KEYS[presetId];
+  if (i18nKey && typeof t === 'function') {
+    const translated = t(i18nKey);
+    if (translated && translated !== i18nKey) return translated;
+  }
+  const presets = Array.isArray(_toolsetPresets) ? _toolsetPresets : [];
+  const found = presets.find(p => p && p.id === presetId);
+  return (found && found.label) || fallback || presetId || 'Global';
+}
+
+function loadToolsetPresets() {
+  if (_toolsetPresetsPromise) return _toolsetPresetsPromise;
+  _toolsetPresetsPromise = api('/api/toolsets/presets')
+    .then(function(data) {
+      _toolsetPresets = Array.isArray(data && data.presets) ? data.presets : [];
+      if (!window._defaultToolsetPreset) window._defaultToolsetPreset = 'global';
+      if (!window._selectedNewChatToolsetPreset) window._selectedNewChatToolsetPreset = window._defaultToolsetPreset;
+      _renderToolsetPresetButtons();
+      return _toolsetPresets;
+    })
+    .catch(function(err) {
+      console.warn('[toolsets] failed to load presets', err);
+      _toolsetPresets = [];
+      return _toolsetPresets;
+    });
+  return _toolsetPresetsPromise;
+}
+
+function _renderToolsetPresetButtons() {
+  const host = $('toolsetsPresetList');
+  if (!host) return;
+  const presets = Array.isArray(_toolsetPresets) ? _toolsetPresets : [];
+  if (!presets.length) {
+    host.innerHTML = '<button type="button" class="toolset-preset active" data-preset="global">Global</button>';
+    return;
+  }
+  const active = _presetForToolsets(_currentSessionToolsets);
+  host.innerHTML = '';
+  presets.forEach(function(preset) {
+    if (!preset || !preset.id) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toolset-preset' + (preset.id === active ? ' active' : '');
+    btn.dataset.preset = preset.id;
+    btn.title = preset.description || '';
+    btn.textContent = preset.label || preset.id;
+    btn.onclick = function() {
+      window._selectedNewChatToolsetPreset = preset.id;
+      const nextToolsets = Array.isArray(preset.toolsets) ? preset.toolsets.slice() : null;
+      _applySessionToolsets(nextToolsets, preset.id);
+      closeToolsetsDropdown();
+    };
+    host.appendChild(btn);
+  });
+}
+
+function refreshContextPressureReport() {
+  const card = $('contextPressureCard');
+  const body = $('contextPressureBody');
+  if (!card || !body || typeof S === 'undefined' || !S || !S.session || !S.session.session_id) return;
+  const sid = S.session.session_id;
+  api('/api/session/context-report?session_id=' + encodeURIComponent(sid))
+    .then(function(report) {
+      if (!S.session || S.session.session_id !== sid) return;
+      const contextPct = Number(report.context_pressure_pct || 0);
+      const thresholdPct = Number(report.threshold_pressure_pct || 0);
+      const schemaTokens = Number(report.tool_schema_tokens_estimate || 0);
+      const contributors = Array.isArray(report.top_schema_contributors) ? report.top_schema_contributors : [];
+      card.hidden = false;
+      card.classList.toggle('is-high', contextPct >= 85 || thresholdPct >= 85);
+      card.classList.toggle('is-mid', (contextPct >= 65 || thresholdPct >= 65) && !card.classList.contains('is-high'));
+      body.innerHTML = '';
+      const summary = document.createElement('div');
+      summary.className = 'context-pressure-summary';
+      summary.textContent = t('context_pressure_summary', Math.round(contextPct), Math.round(thresholdPct), schemaTokens);
+      body.appendChild(summary);
+      if (contributors.length) {
+        const list = document.createElement('div');
+        list.className = 'context-pressure-contributors';
+        list.textContent = t('context_pressure_top_tools') + ' ' + contributors.slice(0, 4).map(function(item) {
+          return String((item && (item.name || item.toolset)) || item || 'tool');
+        }).join(', ');
+        body.appendChild(list);
+      }
+    })
+    .catch(function() {
+      card.hidden = true;
+    });
+}
 
 function _applyToolsetsChip(toolsets) {
   _currentSessionToolsets = toolsets;
@@ -1742,14 +1865,17 @@ function _applyToolsetsChip(toolsets) {
   wrap.style.display = '';
   const hasCustom = Array.isArray(toolsets) && toolsets.length > 0;
   if (hasCustom) {
-    label.textContent = toolsets.join(', ');
+    const presetId = _presetForToolsets(toolsets);
+    const presetLabel = presetId && presetId !== 'custom' ? _toolsetPresetLabel(presetId) : '';
+    label.textContent = presetLabel || toolsets.join(', ');
     chip.classList.add('has-custom');
-    chip.title = t('session_toolsets') + ': ' + toolsets.join(', ');
+    chip.title = t('session_toolsets') + ': ' + (presetLabel ? (presetLabel + ' — ' + toolsets.join(', ')) : toolsets.join(', '));
   } else {
-    label.textContent = t('session_toolsets_global');
+    label.textContent = _toolsetPresetLabel('global', t('session_toolsets_global'));
     chip.classList.remove('has-custom');
     chip.title = t('session_toolsets');
   }
+  _renderToolsetPresetButtons();
 }
 
 function _syncToolsetsChip() {
@@ -1779,12 +1905,16 @@ function _populateToolsetsDropdown() {
   input.onkeydown = function(e) { if(e.key === 'Escape') closeToolsetsDropdown(); };
   const hasCustom = Array.isArray(_currentSessionToolsets) && _currentSessionToolsets.length > 0;
   if (hasCustom) {
-    state.textContent = '🔧 ' + _currentSessionToolsets.join(', ');
+    const presetId = _presetForToolsets(_currentSessionToolsets);
+    const presetLabel = presetId && presetId !== 'custom' ? _toolsetPresetLabel(presetId) : t('session_toolsets_custom');
+    state.textContent = '🔧 ' + presetLabel + ' · ' + _currentSessionToolsets.join(', ');
     input.value = _currentSessionToolsets.join(', ');
   } else {
-    state.textContent = '🌍 ' + t('session_toolsets_global');
+    state.textContent = '🌍 ' + _toolsetPresetLabel('global', t('session_toolsets_global'));
     input.value = '';
   }
+  loadToolsetPresets();
+  refreshContextPressureReport();
 }
 
 function _positionToolsetsDropdown() {
@@ -1834,17 +1964,18 @@ function closeToolsetsDropdown() {
   if (chip) chip.classList.remove('active');
 }
 
-function _applySessionToolsets(toolsets) {
+function _applySessionToolsets(toolsets, toolsetPreset) {
   if (typeof S === 'undefined' || !S || !S.session) return;
   const sid = S.session.session_id;
   api('/api/session/toolsets', {
     method: 'POST',
-    body: JSON.stringify({ session_id: sid, toolsets: toolsets })
+    body: JSON.stringify({ session_id: sid, toolsets: toolsets, toolset_preset: toolsetPreset || _presetForToolsets(toolsets) })
   })
     .then(function(r) {
       if (r && r.ok) {
         S.session.enabled_toolsets = r.enabled_toolsets || null;
         _applyToolsetsChip(r.enabled_toolsets || null);
+        refreshContextPressureReport();
         if (r.enabled_toolsets && r.enabled_toolsets.length) {
           showToast('🔧 ' + t('session_toolsets_applied') + ': ' + r.enabled_toolsets.join(', '));
         } else {

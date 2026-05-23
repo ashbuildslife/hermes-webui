@@ -468,6 +468,10 @@ async function newSession(flash, options={}){
       workspace:inheritWs,
       profile:S.activeProfile||'default',
     };
+    const selectedToolsetPreset=(options&&options.toolsetPreset)
+      ||(window._selectedNewChatToolsetPreset||window._defaultToolsetPreset||'global');
+    reqBody.toolset_preset=selectedToolsetPreset;
+    if(options&&Array.isArray(options.enabledToolsets)) reqBody.enabled_toolsets=options.enabledToolsets;
     if(options&&options.prevSessionId) reqBody.prev_session_id=options.prevSessionId;
     else if(S.session&&S.session.session_id) reqBody.prev_session_id=S.session.session_id;
     if(options&&options.worktree) reqBody.worktree=true;
