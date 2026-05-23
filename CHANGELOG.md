@@ -3,6 +3,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Metadata-only conversation threads: start fresh linked conversations without copying transcripts, browse linked conversation groups from the Threads view, and export a manifest that omits messages by default.
+
 ### Fixed
 
 - Reduce Hermes WebUI multi-tab timeouts by keeping the main chat SSE stream while defaulting approval and clarify prompt watchers to existing HTTP polling. The approval/clarify SSE endpoints remain available and can be re-enabled client-side with `window.HERMES_ENABLE_AUX_PROMPT_SSE = true` or `localStorage.setItem('hermes-enable-aux-prompt-sse', '1')`, but the default now avoids consuming extra long-lived browser connections per active tab.
