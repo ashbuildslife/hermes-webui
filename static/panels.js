@@ -301,15 +301,24 @@ async function _loadThreadDetail(threadId){
   return api('/api/thread?thread_id='+encodeURIComponent(threadId));
 }
 
+function _setThreadsEmpty(container, message, extraClass){
+  if(!container) return;
+  container.innerHTML='';
+  const empty=document.createElement('div');
+  empty.className='threads-empty'+(extraClass?' '+extraClass:'');
+  empty.textContent=message||'';
+  container.appendChild(empty);
+}
+
 async function renderThreadsPanel(){
   const list=$('threadsList');
   if(!list) return;
-  list.innerHTML='<div class="threads-empty">'+(t('loading')||'Loading...')+'</div>';
+  _setThreadsEmpty(list,t('loading')||'Loading...');
   try{
     const data=await api('/api/threads');
     const threads=Array.isArray(data.threads)?data.threads:[];
     if(!threads.length){
-      list.innerHTML='<div class="threads-empty">'+(t('threads_empty')||'No conversation threads yet.')+'</div>';
+      _setThreadsEmpty(list,t('threads_empty')||'No conversation threads yet.');
       return;
     }
     list.innerHTML='';
@@ -353,7 +362,8 @@ async function renderThreadsPanel(){
     });
     if(_threadsPanelSelectedId) showThreadDetail(_threadsPanelSelectedId);
   }catch(err){
-    list.innerHTML='<div class="threads-empty error">'+(t('threads_load_failed')||'Failed to load threads: ')+(err&&err.message?err.message:String(err))+'</div>';
+    const detail=(err&&err.message?err.message:String(err));
+    _setThreadsEmpty(list,(t('threads_load_failed')||'Failed to load threads: ')+detail,'error');
   }
 }
 
@@ -361,7 +371,7 @@ async function showThreadDetail(threadId){
   _threadsPanelSelectedId=threadId;
   const container=document.querySelector('[data-thread-detail="'+CSS.escape(threadId)+'"]');
   if(!container) return;
-  container.innerHTML='<div class="threads-empty">'+(t('loading')||'Loading...')+'</div>';
+  _setThreadsEmpty(container,t('loading')||'Loading...');
   try{
     const detail=await _loadThreadDetail(threadId);
     const sessions=Array.isArray(detail.sessions)?detail.sessions:[];
@@ -378,7 +388,8 @@ async function showThreadDetail(threadId){
     const transcript=document.createElement('button');transcript.type='button';transcript.className='btn secondary';transcript.textContent=t('thread_export_transcript')||'Export transcript bundle';transcript.onclick=()=>exportThreadManifest(threadId,true);footer.appendChild(transcript);
     container.appendChild(footer);
   }catch(err){
-    container.innerHTML='<div class="threads-empty error">'+(t('threads_load_failed')||'Failed to load threads: ')+(err&&err.message?err.message:String(err))+'</div>';
+    const detail=(err&&err.message?err.message:String(err));
+    _setThreadsEmpty(container,(t('threads_load_failed')||'Failed to load threads: ')+detail,'error');
   }
 }
 

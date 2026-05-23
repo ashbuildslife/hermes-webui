@@ -37,6 +37,8 @@ def test_frontend_has_thread_badge_and_thread_summary_cache():
 def test_threads_view_wiring_and_manifest_export():
     assert "data-panel=\"threads\"" in INDEX_HTML
     assert "panelThreads" in INDEX_HTML
+    assert "id=\"threadsList\"" in INDEX_HTML
+    assert "$('threadsList')" in PANELS_JS
     assert "tab_threads" in I18N_JS
     assert "threads" in PANELS_JS
     assert "renderThreadsPanel" in PANELS_JS
@@ -49,13 +51,24 @@ def test_threads_view_wiring_and_manifest_export():
     assert ".thread-card" in STYLE_CSS
 
 
+def test_threads_view_error_rendering_uses_text_content_not_inner_html():
+    panels_thread_source = _function_source(PANELS_JS, "async function renderThreadsPanel") + _function_source(PANELS_JS, "async function showThreadDetail")
+    assert "_setThreadsEmpty" in PANELS_JS
+    assert "err.message" in panels_thread_source
+    assert "innerHTML='<div class=\"threads-empty error\">'" not in panels_thread_source
+    assert ".textContent =" in PANELS_JS or ".textContent=" in PANELS_JS
+
+
 def _continue_linked_chat_function_source():
-    marker = "async function continueInLinkedChat"
-    start = SESSIONS_JS.find(marker)
+    return _function_source(SESSIONS_JS, "async function continueInLinkedChat")
+
+
+def _function_source(source: str, marker: str) -> str:
+    start = source.find(marker)
     if start == -1:
         return ""
-    next_fn = SESSIONS_JS.find("\nfunction ", start + len(marker))
-    next_async = SESSIONS_JS.find("\nasync function ", start + len(marker))
+    next_fn = source.find("\nfunction ", start + len(marker))
+    next_async = source.find("\nasync function ", start + len(marker))
     candidates = [idx for idx in (next_fn, next_async) if idx != -1]
-    end = min(candidates) if candidates else len(SESSIONS_JS)
-    return SESSIONS_JS[start:end]
+    end = min(candidates) if candidates else len(source)
+    return source[start:end]
