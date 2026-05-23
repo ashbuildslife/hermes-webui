@@ -5623,6 +5623,12 @@ function _preferencesPayloadFromUi(){
   if(autoTitleRefreshSel) payload.auto_title_refresh_every=parseInt(autoTitleRefreshSel.value,10);
   const busyInputModeSel=$('settingsBusyInputMode');
   if(busyInputModeSel) payload.busy_input_mode=busyInputModeSel.value;
+  const presetSel=$('settingsDefaultToolsetPreset');
+  if(presetSel) payload.default_toolset_preset=presetSel.value||'global';
+  const autoHandoffEnabledCb=$('settingsAutoHandoffEnabled');
+  if(autoHandoffEnabledCb) payload.auto_handoff_enabled=autoHandoffEnabledCb.checked;
+  const autoHandoffModeSel=$('settingsAutoHandoffMode');
+  if(autoHandoffModeSel) payload.auto_handoff_mode=autoHandoffModeSel.value||'ask';
   const botNameField=$('settingsBotName');
   if(botNameField) payload.bot_name=botNameField.value;
   return payload;
@@ -5987,6 +5993,36 @@ async function loadSettingsPanel(){
       const val=String(settings.busy_input_mode||'queue');
       busyInputModeSel.value=['queue','interrupt','steer'].includes(val)?val:'queue';
       busyInputModeSel.addEventListener('change',_schedulePreferencesAutosave,{once:false});
+    }
+    const defaultPresetSel=$('settingsDefaultToolsetPreset');
+    if(defaultPresetSel){
+      defaultPresetSel.innerHTML='';
+      let presets=[];
+      try{presets=await api('/api/toolsets/presets').then(d=>Array.isArray(d&&d.presets)?d.presets:[]);}catch(e){presets=[];}
+      if(!presets.length) presets=[{id:'global',label:'Full / Global'}];
+      presets.forEach(p=>{
+        const opt=document.createElement('option');
+        opt.value=p.id;opt.textContent=p.label||p.id;
+        defaultPresetSel.appendChild(opt);
+      });
+      defaultPresetSel.value=settings.default_toolset_preset||'global';
+      window._defaultToolsetPreset=defaultPresetSel.value;
+      window._selectedNewChatToolsetPreset=defaultPresetSel.value;
+      defaultPresetSel.addEventListener('change',()=>{
+        window._defaultToolsetPreset=defaultPresetSel.value||'global';
+        window._selectedNewChatToolsetPreset=window._defaultToolsetPreset;
+        _schedulePreferencesAutosave();
+      },{once:false});
+    }
+    const autoHandoffEnabledCb=$('settingsAutoHandoffEnabled');
+    if(autoHandoffEnabledCb){
+      autoHandoffEnabledCb.checked=!!settings.auto_handoff_enabled;
+      autoHandoffEnabledCb.addEventListener('change',_schedulePreferencesAutosave,{once:false});
+    }
+    const autoHandoffModeSel=$('settingsAutoHandoffMode');
+    if(autoHandoffModeSel){
+      autoHandoffModeSel.value=(settings.auto_handoff_mode==='auto')?'auto':'ask';
+      autoHandoffModeSel.addEventListener('change',_schedulePreferencesAutosave,{once:false});
     }
     // Bot name — debounced autosave (text input)
     const botNameField=$('settingsBotName');

@@ -3822,6 +3822,22 @@ def handle_get(handler, parsed) -> bool:
             pass
         return j(handler, settings)
 
+    if parsed.path == "/api/toolsets/presets":
+        from api.config import get_toolset_presets
+        return j(handler, {"presets": get_toolset_presets()})
+
+    if parsed.path == "/api/session/context-report":
+        qs = parse_qs(parsed.query)
+        sid = qs.get("session_id", [""])[0]
+        if not sid:
+            return bad(handler, "session_id is required", status=400)
+        try:
+            session = get_session(sid, metadata_only=True)
+        except KeyError:
+            return bad(handler, "Session not found", status=404)
+        from api.context_report import build_context_report
+        return j(handler, build_context_report(session))
+
     if parsed.path == "/api/reasoning":
         # Current reasoning config (shared source of truth with the CLI —
         # reads display.show_reasoning and agent.reasoning_effort from
@@ -4967,6 +4983,18 @@ def handle_post(handler, parsed) -> bool:
             body.get("model"),
             body.get("model_provider"),
         )
+        try:
+            from api.config import resolve_toolset_preset, validate_toolset_name_list
+            if "enabled_toolsets" in body:
+                requested_toolsets = validate_toolset_name_list(body.get("enabled_toolsets"))
+            else:
+                preset_id = body.get("toolset_preset")
+                if preset_id is None:
+                    preset_id = load_settings().get("default_toolset_preset", "global")
+                requested_toolsets = resolve_toolset_preset(preset_id)
+                requested_toolsets = validate_toolset_name_list(requested_toolsets)
+        except ValueError as e:
+            return bad(handler, str(e), status=400)
         # Use the profile sent by the client tab (if any) so that two tabs on
         # different profiles never clobber each other via the process-level global.
         # ── Memory lifecycle: commit the previous session before starting a new one ──
@@ -4991,6 +5019,12 @@ def handle_post(handler, parsed) -> bool:
             project_id=body.get("project_id") or None,
             worktree_info=worktree_info,
         )
+        s.enabled_toolsets = requested_toolsets
+        if worktree_info:
+            try:
+                s.save(touch_updated_at=False)
+            except Exception:
+                logger.debug("Failed to persist worktree session toolset override", exc_info=True)
         link_to_prev = (
             body.get("link_to_prev") is True
             or str(body.get("link_to_prev")).strip().lower() in {"1", "true", "yes", "on"}
@@ -5240,15 +5274,14 @@ def handle_post(handler, parsed) -> bool:
         except ValueError as e:
             return bad(handler, str(e))
         sid = body["session_id"]
-        toolsets = body.get("toolsets")
-        # Validate: if not None, must be a non-empty list of strings
-        if toolsets is not None:
-            if not isinstance(toolsets, list) or not toolsets:
-                return bad(handler, "toolsets must be a non-empty list or null")
-            if not all(isinstance(t, str) and t for t in toolsets):
-                return bad(handler, "each toolset must be a non-empty string")
+        try:
+            from api.config import validate_toolset_name_list
+            toolsets = validate_toolset_name_list(body.get("toolsets"))
+        except ValueError as e:
+            return bad(handler, str(e), status=400)
         try:
             s = get_session(sid)
+            s = _ensure_full_session_before_mutation(sid, s)
         except KeyError:
             return bad(handler, "Session not found", 404)
         with _get_session_agent_lock(sid):

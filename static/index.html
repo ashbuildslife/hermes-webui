@@ -730,6 +730,11 @@
           <div class="composer-toolsets-dropdown" id="composerToolsetsDropdown">
             <div class="toolsets-dropdown-desc" id="toolsetsDropdownDesc"></div>
             <div class="toolsets-dropdown-state" id="toolsetsDropdownState"></div>
+            <div class="toolset-preset-list" id="toolsetsPresetList" aria-label="Toolset presets"></div>
+            <div class="context-pressure-card" id="contextPressureCard" hidden>
+              <div class="context-pressure-title" data-i18n="context_pressure_title">Context pressure</div>
+              <div class="context-pressure-body" id="contextPressureBody"></div>
+            </div>
             <div class="toolsets-dropdown-input-row">
               <input type="text" id="toolsetsInput" class="toolsets-input" placeholder="" autocomplete="off">
             </div>
@@ -1009,6 +1014,26 @@
               <label for="settingsModel" data-i18n="settings_label_model">Default Model</label>
               <select id="settingsModel" style="width:100%;padding:8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px"></select>
               <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_model">Used for new conversations. Existing conversations keep their selected model.</div>
+            </div>
+            <div class="settings-field">
+              <label for="settingsDefaultToolsetPreset" data-i18n="settings_label_default_toolset_preset">Default new-chat tool preset</label>
+              <select id="settingsDefaultToolsetPreset" style="width:100%;padding:8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px"></select>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_default_toolset_preset">Pick a lean tool schema for fresh chats. Existing chats keep their session toolsets.</div>
+            </div>
+            <div class="settings-field">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <input type="checkbox" id="settingsAutoHandoffEnabled" style="width:15px;height:15px;accent-color:var(--accent)">
+                <span data-i18n="settings_label_auto_handoff_enabled">Offer auto-handoff near context limits</span>
+              </label>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_auto_handoff_enabled">After an assistant turn, Hermes can create a fresh linked chat and handoff capsule when context pressure is high.</div>
+            </div>
+            <div class="settings-field">
+              <label for="settingsAutoHandoffMode" data-i18n="settings_label_auto_handoff_mode">Auto-handoff mode</label>
+              <select id="settingsAutoHandoffMode" style="width:100%;padding:8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px">
+                <option value="ask" data-i18n="settings_auto_handoff_mode_ask">Ask first</option>
+                <option value="auto" data-i18n="settings_auto_handoff_mode_auto">Auto-create linked chat</option>
+              </select>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_auto_handoff_mode">Ask mode shows a ready toast. Auto mode switches to the fresh linked chat after the capsule is written.</div>
             </div>
             <div class="settings-field">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer">

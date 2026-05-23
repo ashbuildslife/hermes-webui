@@ -426,6 +426,10 @@ class Session:
                 worktree_repo_root=None,
                 worktree_created_at=None,
                 enabled_toolsets=None,
+                auto_handoff_from_session_id=None,
+                auto_handoff_target_session_id=None,
+                auto_handoff_created_at=None,
+                auto_handoff_handoff_path=None,
                 composer_draft=None,
                 **kwargs):
         self.session_id = session_id or uuid.uuid4().hex[:12]
@@ -488,6 +492,10 @@ class Session:
         self.source_label = kwargs.get('source_label')
         self.read_only = bool(kwargs.get('read_only', False))
         self.enabled_toolsets = enabled_toolsets  # List[str] or None — per-session toolset override
+        self.auto_handoff_from_session_id = auto_handoff_from_session_id or None
+        self.auto_handoff_target_session_id = auto_handoff_target_session_id or None
+        self.auto_handoff_created_at = auto_handoff_created_at
+        self.auto_handoff_handoff_path = auto_handoff_handoff_path or None
         self.composer_draft = composer_draft if isinstance(composer_draft, dict) else {}
         raw_message_count = kwargs.get('message_count')
         parsed_message_count = None
@@ -543,7 +551,8 @@ class Session:
             'parent_session_id',
             'worktree_path', 'worktree_branch', 'worktree_repo_root', 'worktree_created_at',
             'is_cli_session', 'source_tag', 'raw_source', 'session_source', 'source_label', 'read_only',
-            'enabled_toolsets', 'composer_draft',
+            'enabled_toolsets', 'auto_handoff_from_session_id', 'auto_handoff_target_session_id',
+            'auto_handoff_created_at', 'auto_handoff_handoff_path', 'composer_draft',
         ]
         meta = {k: getattr(self, k, None) for k in METADATA_FIELDS}
         meta['messages'] = self.messages
@@ -763,6 +772,10 @@ class Session:
             'source_label': self.source_label,
             'read_only': self.read_only,
             'enabled_toolsets': self.enabled_toolsets,
+            'auto_handoff_from_session_id': self.auto_handoff_from_session_id,
+            'auto_handoff_target_session_id': self.auto_handoff_target_session_id,
+            'auto_handoff_created_at': self.auto_handoff_created_at,
+            'auto_handoff_handoff_path': self.auto_handoff_handoff_path,
             'composer_draft': self.composer_draft if isinstance(self.composer_draft, dict) else {},
             'is_streaming': _is_streaming_session(
                 self.active_stream_id, active_stream_ids

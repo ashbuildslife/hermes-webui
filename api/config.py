@@ -4336,6 +4336,106 @@ def _get_session_agent_lock(session_id: str) -> threading.Lock:
 
 # ── Settings persistence ─────────────────────────────────────────────────────
 
+TOOLSET_PRESETS = {
+    "global": {
+        "id": "global",
+        "label": "Full / Global",
+        "description": "Use the globally configured toolsets for this chat.",
+        "toolsets": None,
+    },
+    "lean-build": {
+        "id": "lean-build",
+        "label": "Lean Build",
+        "description": "Local build/edit loop with low schema overhead.",
+        "toolsets": ["file", "terminal", "code_execution", "skills", "todo", "memory", "session_search", "delegation"],
+    },
+    "browser-qa": {
+        "id": "browser-qa",
+        "label": "Browser QA",
+        "description": "Browser testing plus local file/terminal support.",
+        "toolsets": ["browser", "web", "file", "terminal", "skills", "todo"],
+    },
+    "research": {
+        "id": "research",
+        "label": "Research",
+        "description": "Web/browser research with memory and session recall.",
+        "toolsets": ["web", "browser", "session_search", "skills", "memory"],
+    },
+    "safe-planning": {
+        "id": "safe-planning",
+        "label": "Safe Planning",
+        "description": "Plan from local files, skills, prior sessions, and TODOs.",
+        "toolsets": ["file", "skills", "session_search", "todo"],
+    },
+    "local-only": {
+        "id": "local-only",
+        "label": "No External / Local",
+        "description": "No browser/web tools; local repo/build support only.",
+        "toolsets": ["file", "terminal", "code_execution", "skills", "todo", "memory", "session_search"],
+    },
+}
+TOOLSET_PRESET_ORDER = ["global", "lean-build", "browser-qa", "research", "safe-planning", "local-only"]
+
+
+def get_toolset_presets() -> list[dict]:
+    """Return UI-safe named per-chat toolset presets."""
+    presets = []
+    for preset_id in TOOLSET_PRESET_ORDER:
+        preset = TOOLSET_PRESETS.get(preset_id)
+        if not preset:
+            continue
+        item = dict(preset)
+        item["toolsets"] = list(preset["toolsets"]) if isinstance(preset.get("toolsets"), list) else None
+        presets.append(item)
+    return presets
+
+
+def resolve_toolset_preset(preset_id: str | None):
+    normalized = str(preset_id or "global").strip().lower()
+    if normalized in {"", "full", "global", "default"}:
+        return None
+    preset = TOOLSET_PRESETS.get(normalized)
+    if preset is None:
+        raise ValueError(f"Unknown toolset_preset: {preset_id}")
+    toolsets = preset.get("toolsets")
+    return list(toolsets) if isinstance(toolsets, list) else None
+
+
+def validate_toolset_name_list(toolsets) -> list[str] | None:
+    """Validate a per-session toolset override.
+
+    Returns a normalized list, or None when the override should be cleared. Raises
+    ValueError for malformed or unknown toolset names.
+    """
+    if toolsets is None:
+        return None
+    if not isinstance(toolsets, list) or not toolsets:
+        raise ValueError("toolsets must be a non-empty list or null")
+    normalized: list[str] = []
+    for raw in toolsets:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("each toolset must be a non-empty string")
+        name = raw.strip()
+        try:
+            from toolsets import validate_toolset as _validate_toolset
+            valid = bool(_validate_toolset(name))
+        except Exception:
+            fallback_names = {
+                "web", "search", "browser", "terminal", "file", "code_execution",
+                "vision", "image_gen", "video", "tts", "skills", "memory",
+                "session_search", "delegation", "cronjob", "clarify", "messaging",
+                "todo", "kanban", "debugging", "safe", "spotify", "homeassistant",
+                "discord", "discord_admin", "feishu_doc", "feishu_drive", "yuanbao",
+                "rl", "moa",
+            }
+            valid = name in fallback_names
+        if not valid:
+            raise ValueError(f"Unknown toolset: {name}")
+        if name not in normalized:
+            normalized.append(name)
+    return normalized
+
+
 _SETTINGS_DEFAULTS = {
     "default_workspace": str(DEFAULT_WORKSPACE),
     "onboarding_completed": False,
@@ -4375,6 +4475,12 @@ _SETTINGS_DEFAULTS = {
     "sidebar_density": "compact",  # compact | detailed
     "auto_title_refresh_every": "0",  # adaptive title refresh: 0=off, 5/10/20=every N exchanges
     "busy_input_mode": "queue",  # behavior when sending while agent is running: queue | interrupt | steer
+    "auto_handoff_enabled": False,  # post-turn context-pressure handoff is opt-in
+    "auto_handoff_mode": "ask",  # ask | auto
+    "auto_handoff_context_threshold": 0.85,  # last_prompt_tokens/context_length trigger
+    "auto_handoff_min_messages": 8,  # avoid handoff loops on tiny/fresh chats
+    "handoff_helper_mode": "deterministic",  # deterministic | haiku (falls back deterministic)
+    "default_toolset_preset": "global",  # global | lean-build | browser-qa | research | safe-planning | local-only
     "password_hash": None,  # PBKDF2-HMAC-SHA256 hash; None = auth disabled
 }
 _SETTINGS_LEGACY_DROP_KEYS = {"assistant_language", "bubble_layout", "default_model"}
@@ -4488,6 +4594,9 @@ _SETTINGS_ENUM_VALUES = {
     "font_size": {"small", "default", "large", "xlarge"},
     "auto_title_refresh_every": {"0", "5", "10", "20"},
     "busy_input_mode": {"queue", "interrupt", "steer"},
+    "auto_handoff_mode": {"ask", "auto"},
+    "handoff_helper_mode": {"deterministic", "haiku"},
+    "default_toolset_preset": set(TOOLSET_PRESETS.keys()),
 }
 _SETTINGS_INT_RANGES = {
     "pinned_sessions_limit": (1, 99),
@@ -4496,6 +4605,10 @@ _SETTINGS_INT_RANGES = {
     "inflight_state_max_tool_calls": (1, 200),
     "inflight_state_max_string_chars": (1000, 500000),
     "inflight_state_max_json_chars": (100000, 4000000),
+    "auto_handoff_min_messages": (1, 1000),
+}
+_SETTINGS_FLOAT_RANGES = {
+    "auto_handoff_context_threshold": (0.10, 1.00),
 }
 _SETTINGS_BOOL_KEYS = {
     "onboarding_completed",
@@ -4517,6 +4630,7 @@ _SETTINGS_BOOL_KEYS = {
     "api_redact_enabled",
     "session_jump_buttons",
     "session_endless_scroll",
+    "auto_handoff_enabled",
 }
 # Language codes are validated as short alphanumeric BCP-47-like tags (e.g. 'en', 'zh', 'fr')
 _SETTINGS_LANG_RE = __import__("re").compile(r"^[a-zA-Z]{2,10}(-[a-zA-Z0-9]{2,8})?$")
@@ -4564,6 +4678,15 @@ def save_settings(settings: dict) -> dict:
                 except (TypeError, ValueError):
                     continue
                 min_value, max_value = _SETTINGS_INT_RANGES[k]
+                if v < min_value or v > max_value:
+                    continue
+            # Validate bounded float settings.
+            if k in _SETTINGS_FLOAT_RANGES:
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    continue
+                min_value, max_value = _SETTINGS_FLOAT_RANGES[k]
                 if v < min_value or v > max_value:
                     continue
             # Validate language codes (BCP-47-like: 'en', 'zh', 'fr', 'zh-CN')

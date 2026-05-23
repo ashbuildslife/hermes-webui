@@ -1392,6 +1392,14 @@
   .composer-toolsets-dropdown.open{display:block;}
   .toolsets-dropdown-desc{font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.4;}
   .toolsets-dropdown-state{font-size:12px;color:var(--text);margin-bottom:10px;padding:6px 10px;background:var(--hover-bg);border-radius:6px;word-break:break-all;}
+  .toolset-preset-list{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}
+  .toolset-preset{padding:5px 9px;border-radius:999px;border:1px solid var(--border2);background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;transition:background-color .12s,color .12s,border-color .12s;}
+  .toolset-preset:hover,.toolset-preset.active{background:var(--accent-bg);border-color:var(--accent);color:var(--text);}
+  .context-pressure-card{margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid var(--border2);background:rgba(255,255,255,.035);font-size:11px;line-height:1.35;color:var(--muted);}
+  .context-pressure-card.is-mid{border-color:rgba(232,160,48,.45);}
+  .context-pressure-card.is-high{border-color:rgba(233,69,96,.55);}
+  .context-pressure-title{font-weight:700;color:var(--text);margin-bottom:3px;}
+  .context-pressure-contributors{margin-top:3px;color:var(--muted);}
   .toolsets-dropdown-input-row{margin-bottom:10px;}
   .toolsets-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;border:1px solid var(--border2);background:var(--hover-bg);color:var(--text);font-size:13px;outline:none;transition:border-color .15s;}
   .toolsets-input:focus{border-color:var(--accent);}

@@ -1467,6 +1467,8 @@ function applyBotName(){
       jsonChars:parseInt(s.inflight_state_max_json_chars||1500000,10)||1500000,
     };
     window._busyInputMode=(s.busy_input_mode||'queue');
+    window._defaultToolsetPreset=s.default_toolset_preset||'global';
+    window._selectedNewChatToolsetPreset=window._defaultToolsetPreset;
     window._sessionEndlessScrollEnabled=!!s.session_endless_scroll;
     window._botName=s.bot_name||'Hermes';
     if(s.default_model_provider) window._activeProvider=s.default_model_provider;
